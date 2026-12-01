@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大学生职业生涯规划助手</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: #f5f7fa;
+    color: #1f2937;
+    line-height: 1.6;
+    padding: 24px;
+  }
+  .app {
+    max-width: 900px;
+    margin: 0 auto;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  header {
+    padding: 20px 28px;
+    border-bottom: 1px solid #e5e7eb;
+    background: #ffffff;
+  }
+  header h1 { font-size: 20px; font-weight: 600; color: #111827; }
+  header p { font-size: 13px; color: #6b7280; margin-top: 4px; }
+  nav {
+    display: flex;
+    gap: 8px;
+    padding: 12px 28px 0;
+    border-bottom: 1px solid #e5e7eb;
+    background: #ffffff;
+  }
+  nav button {
+    border: none;
+    background: transparent;
+    padding: 10px 18px;
+    font-size: 14px;
+    color: #6b7280;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  nav button:hover { color: #2563eb; }
+  nav button.active {
+    color: #2563eb;
+    border-bottom-color: #2563eb;
+    font-weight: 500;
+  }
+  main { padding: 28px; min-height: 420px; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .page h2 { font-size: 17px; font-weight: 600; margin-bottom: 8px; color: #111827; }
+  .page .lead { font-size: 13px; color: #6b7280; margin-bottom: 20px; }
+  .placeholder {
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    padding: 18px;
+    color: #94a3b8;
+    font-size: 13px;
+    background: #f8fafc;
+  }
+  label { display: block; font-size: 13px; color: #374151; margin-bottom: 6px; }
+  textarea {
+    width: 100%;
+    min-height: 90px;
+    padding: 10px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    resize: vertical;
+  }
+  .save-status { font-size: 12px; color: #16a34a; margin-top: 8px; min-height: 18px; }
+  footer {
+    padding: 12px 28px;
+    border-top: 1px solid #e5e7eb;
+    font-size: 12px;
+    color: #9ca3af;
+    background: #ffffff;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>大学生职业生涯规划助手</h1>
+    <p>参加全国大学生职业规划大赛（成长赛道）· 生成生涯发展报告与展示 PPT</p>
+  </header>
+  <nav>
+    <button type="button" class="active" data-page="fill">填写信息</button>
+    <button type="button" data-page="report">生成报告</button>
+    <button type="button" data-page="ppt">生成 PPT</button>
+  </nav>
+  <main>
+    <section class="page active" id="page-fill">
+      <h2>填写信息</h2>
+      <p class="lead">第 1 步只搭骨架。这里放一个输入框用来检查"自动保存"是否生效；正式的三块表单在下一步做。</p>
+      <label for="test-input">测试输入区（随便写几个字）</label>
+      <textarea id="test-input" placeholder="在这里写几个字，刷新页面后看看还在不在"></textarea>
+      <div class="save-status" id="save-status"></div>
+      <div class="placeholder" style="margin-top:18px;">【待填写：职业目标 / 学习实践行动 / 优化改进 三块表单将在下一步制作】</div>
+    </section>
+    <section class="page" id="page-report">
+      <h2>生成报告</h2>
+      <p class="lead">这一步只搭好页面，AI 自动生成报告初稿在后续步骤接入。</p>
+      <div class="placeholder">【待填写：AI 生成生涯发展报告初稿（≤2000 字，含字数与图表计数）将在后续步骤接入】</div>
+    </section>
+    <section class="page" id="page-ppt">
+      <h2>生成 PPT</h2>
+      <p class="lead">这一步只搭好页面，AI 生成 PPT 页纲在后续步骤接入。</p>
+      <div class="placeholder">【待填写：AI 生成 PPT 页纲（封面 / 职业目标 / 行动成效 / 优化改进 / 结尾）将在后续步骤接入】</div>
+    </section>
+  </main>
+  <footer>第 1 步 · 骨架（导航 / 页面切换 / 自动保存 / 风格）</footer>
+</div>
+
+<script>
+  (function () {
+    var buttons = document.querySelectorAll('nav button');
+    var pages = document.querySelectorAll('.page');
+
+    buttons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        buttons.forEach(function (b) { b.classList.remove('active'); });
+        pages.forEach(function (p) { p.classList.remove('active'); });
+        btn.classList.add('active');
+        document.getElementById('page-' + btn.getAttribute('data-page')).classList.add('active');
+      });
+    });
+
+    var input = document.getElementById('test-input');
+    var status = document.getElementById('save-status');
+    var KEY = 'career_assistant_test';
+
+    var saved = localStorage.getItem(KEY);
+    if (saved !== null) {
+      input.value = saved;
+      status.textContent = '已恢复上次填写的内容';
+    }
+
+    input.addEventListener('input', function () {
+      localStorage.setItem(KEY, input.value);
+      status.textContent = '已自动保存';
+    });
+  })();
+</script>
+</body>
+</html>

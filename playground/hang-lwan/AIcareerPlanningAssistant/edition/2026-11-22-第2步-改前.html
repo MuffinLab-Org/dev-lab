@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大学生职业生涯规划助手</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: #f5f7fa;
+    color: #1f2937;
+    line-height: 1.6;
+    padding: 24px;
+  }
+  .app {
+    max-width: 900px;
+    margin: 0 auto;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  header {
+    padding: 20px 28px;
+    border-bottom: 1px solid #e5e7eb;
+    background: #ffffff;
+  }
+  header h1 { font-size: 20px; font-weight: 600; color: #111827; }
+  header p { font-size: 13px; color: #6b7280; margin-top: 4px; }
+  nav {
+    display: flex;
+    gap: 8px;
+    padding: 12px 28px 0;
+    border-bottom: 1px solid #e5e7eb;
+    background: #ffffff;
+  }
+  nav button {
+    border: none;
+    background: transparent;
+    padding: 10px 18px;
+    font-size: 14px;
+    color: #6b7280;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  nav button:hover { color: #2563eb; }
+  nav button.active {
+    color: #2563eb;
+    border-bottom-color: #2563eb;
+    font-weight: 500;
+  }
+  main { padding: 28px; min-height: 420px; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .page h2 { font-size: 17px; font-weight: 600; margin-bottom: 8px; color: #111827; }
+  .page .lead { font-size: 13px; color: #6b7280; margin-bottom: 20px; }
+  .placeholder {
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    padding: 18px;
+    color: #94a3b8;
+    font-size: 13px;
+    background: #f8fafc;
+  }
+  label { display: block; font-size: 13px; color: #374151; margin-bottom: 6px; }
+  textarea, input[type="text"] {
+    width: 100%;
+    min-height: 84px;
+    padding: 10px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    resize: vertical;
+  }
+  input[type="text"] { min-height: 38px; }
+  .save-status { font-size: 12px; color: #16a34a; margin-top: 8px; min-height: 18px; }
+  footer {
+    padding: 12px 28px;
+    border-top: 1px solid #e5e7eb;
+    font-size: 12px;
+    color: #9ca3af;
+    background: #ffffff;
+  }
+
+  /* 第2步：进度提示 */
+  .progress {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    background: #f8fafc;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 22px;
+  }
+  .progress-label { font-size: 13px; color: #374151; font-weight: 500; margin-right: 4px; }
+  .badge {
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    color: #6b7280;
+  }
+  .badge.filled {
+    background: #dcfce7;
+    border-color: #86efac;
+    color: #15803d;
+  }
+  .progress-count { font-size: 12px; color: #6b7280; margin-left: auto; }
+
+  /* 第2步：三块表单 */
+  .block {
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-bottom: 18px;
+  }
+  .block-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .block-num {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .block-title { font-size: 15px; font-weight: 600; color: #111827; }
+  .block-sub { font-size: 12px; color: #9ca3af; margin-left: auto; }
+  .field { margin-bottom: 16px; }
+  .field:last-child { margin-bottom: 0; }
+  .field-title { font-size: 13px; color: #374151; margin-bottom: 8px; font-weight: 500; }
+  .hint { font-size: 12px; color: #9ca3af; margin-bottom: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .chip {
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    color: #374151;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .chip:hover { border-color: #93c5fd; color: #2563eb; }
+  .chip.selected {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+  }
+  .other-wrap { display: flex; align-items: center; gap: 8px; }
+  .other-wrap span { font-size: 12px; color: #9ca3af; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>大学生职业生涯规划助手</h1>
+    <p>参加全国大学生职业规划大赛（成长赛道）· 生成生涯发展报告与展示 PPT</p>
+  </header>
+  <nav>
+    <button type="button" class="active" data-page="fill">填写信息</button>
+    <button type="button" data-page="report">生成报告</button>
+    <button type="button" data-page="ppt">生成 PPT</button>
+  </nav>
+  <main>
+    <section class="page active" id="page-fill">
+      <h2>填写信息</h2>
+      <p class="lead">按评审的三块内容填写。能点选的直接点，不用打字；没有合适选项就点「其他」自己写。填过的内容自动保存。</p>
+
+      <div class="progress">
+        <span class="progress-label">填写进度</span>
+        <span class="badge" data-badge="goal">① 职业目标</span>
+        <span class="badge" data-badge="action">② 学习实践行动</span>
+        <span class="badge" data-badge="improve">③ 优化改进</span>
+        <span class="progress-count" id="progress-count">已填写 0 / 3 块</span>
+      </div>
+
+      <!-- 第一块：职业目标 -->
+      <div class="block" data-block="goal">
+        <div class="block-head">
+          <span class="block-num">1</span>
+          <span class="block-title">职业目标</span>
+          <span class="block-sub">对应评审 25 分</span>
+        </div>
+
+        <div class="field">
+          <div class="field-title">所学专业</div>
+          <div class="chips" data-group="f_major">
+            <button type="button" class="chip" data-value="理工类">理工类</button>
+            <button type="button" class="chip" data-value="农林类">农林类</button>
+            <button type="button" class="chip" data-value="医药类">医药类</button>
+            <button type="button" class="chip" data-value="经管类">经管类</button>
+            <button type="button" class="chip" data-value="教育类">教育类</button>
+            <button type="button" class="chip" data-value="文史艺术类">文史艺术类</button>
+          </div>
+          <div class="other-wrap"><span>其他，请注明：</span><input type="text" data-field="f_major_other" placeholder="如：物联网工程"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-title">兴趣方向（可多选）</div>
+          <div class="chips" data-group="f_interest">
+            <button type="button" class="chip" data-value="动手实践">动手实践</button>
+            <button type="button" class="chip" data-value="研究分析">研究分析</button>
+            <button type="button" class="chip" data-value="沟通表达">沟通表达</button>
+            <button type="button" class="chip" data-value="组织协调">组织协调</button>
+            <button type="button" class="chip" data-value="创意设计">创意设计</button>
+            <button type="button" class="chip" data-value="助人服务">助人服务</button>
+          </div>
+          <div class="other-wrap"><span>其他，请注明：</span><input type="text" data-field="f_interest_other" placeholder="选填"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-title">自身优势（可多选）</div>
+          <div class="chips" data-group="f_strength">
+            <button type="button" class="chip" data-value="学习能力强">学习能力强</button>
+            <button type="button" class="chip" data-value="执行力强">执行力强</button>
+            <button type="button" class="chip" data-value="沟通好">沟通好</button>
+            <button type="button" class="chip" data-value="逻辑清晰">逻辑清晰</button>
+            <button type="button" class="chip" data-value="抗压能力">抗压能力</button>
+            <button type="button" class="chip" data-value="团队协作">团队协作</button>
+            <button type="button" class="chip" data-value="细心严谨">细心严谨</button>
+            <button type="button" class="chip" data-value="创新意识">创新意识</button>
+          </div>
+          <div class="other-wrap"><span>其他，请注明：</span><input type="text" data-field="f_strength_other" placeholder="选填"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-title">目标职业</div>
+          <div class="chips" data-group="f_job">
+            <button type="button" class="chip" data-value="技术研发">技术研发</button>
+            <button type="button" class="chip" data-value="产品设计">产品设计</button>
+            <button type="button" class="chip" data-value="运营管理">运营管理</button>
+            <button type="button" class="chip" data-value="市场销售">市场销售</button>
+            <button type="button" class="chip" data-value="教育培训">教育培训</button>
+            <button type="button" class="chip" data-value="公务员/事业单位">公务员/事业单位</button>
+            <button type="button" class="chip" data-value="国企">国企</button>
+            <button type="button" class="chip" data-value="自主创业">自主创业</button>
+          </div>
+          <div class="other-wrap"><span>其他，请注明：</span><input type="text" data-field="f_job_other" placeholder="如：嵌入式软件工程师"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-title">目标行业</div>
+          <div class="chips" data-group="f_industry">
+            <button type="button" class="chip" data-value="互联网/信息技术">互联网/信息技术</button>
+            <button type="button" class="chip" data-value="制造业">制造业</button>
+            <button type="button" class="chip" data-value="金融">金融</button>
+            <button type="button" class="chip" data-value="教育">教育</button>
+            <button type="button" class="chip" data-value="医疗健康">医疗健康</button>
+            <button type="button" class="chip" data-value="能源">能源</button>
+            <button type="button" class="chip" data-value="文化传媒">文化传媒</button>
+            <button type="button" class="chip" data-value="公共部门">公共部门</button>
+          </div>
+          <div class="other-wrap"><span>其他，请注明：</span><input type="text" data-field="f_industry_other" placeholder="选填"></div>
+        </div>
+
+        <div class="field">
+          <div class="field-title">行业趋势与就业需求调研</div>
+          <div class="hint">官方评审要看你是怎么"设定目标"的，写下你查到的趋势和需求即可，不用写完美。</div>
+          <textarea data-field="f_research" placeholder="如：目标行业近年发展方向、招聘岗位要求、人才需求……"></textarea>
+        </div>
+
+        <div class="field">
+          <div class="field-title">个人理想与国家需要、社会发展的结合点</div>
+          <textarea data-field="f_ideal" placeholder="如：我希望用所学服务……，这与……的需要一致"></textarea>
+        </div>
+      </div>
+
+      <!-- 第二块：学习实践行动 -->
+      <div class="block" data-block="action">
+        <div class="block-head">
+          <span class="block-num">2</span>
+          <span class="block-title">学习实践行动</span>
+          <span class="block-sub">对应评审 50 分（占比最高）</span>
+        </div>
+
+        <div class="field">
+          <div class="field-title">目标岗位的能力要求</div>
+          <textarea data-field="a_skill" placeholder="如：需要掌握……、具备……能力"></textarea>
+        </div>
+        <div class="field">
+          <div class="field-title">我目前的能力差距</div>
+          <textarea data-field="a_gap" placeholder="如：还缺……经验、……技能不够熟练"></textarea>
+        </div>
+        <div class="field">
+          <div class="field-title">学习计划与实践计划</div>
+          <textarea data-field="a_plan" placeholder="如：本学期学……、参加……项目"></textarea>
+        </div>
+        <div class="field">
+          <div class="field-title">项目 / 竞赛 / 实习 / 证书等经历和成果</div>
+          <div class="hint">一项一行。写清"做了什么、学到什么、结果如何"就好，不用修饰。</div>
+          <textarea data-field="a_exp" placeholder="如：2025.03 参加……竞赛，负责……，获得……"></textarea>
+        </div>
+        <div class="field">
+          <div class="field-title">利用的学校与社会资源</div>
+          <textarea data-field="a_resource" placeholder="如：学校实验室、导师、图书馆、线上课程、企业实习"></textarea>
+        </div>
+        <div class="field">
+          <div class="field-title">遇到的困难与怎么克服</div>
+          <textarea data-field="a_difficulty" placeholder="如：遇到……，通过……解决"></textarea>
+        </div>
+      </div>
+
+      <!-- 第三块：优化改进 -->
+      <div class="block" data-block="improve">
+        <div class="block-head">
+          <span class="block-num">3</span>
+          <span class="block-title">优化改进</span>
+          <span class="block-sub">对应评审 25 分</span>
+        </div>
+
+        <div class="field">
+          <div class="field-title">自我评估的收获与不足及原因</div>
+          <textarea data-field="i_reflect" placeholder="如：收获是……；不足是……，原因是……"></textarea>
+        </div>
+        <div class="field">
+          <div class="field-title">职业目标或行动路径怎么调整</div>
+          <textarea data-field="i_adjust" placeholder="如：把目标从……调整为……，计划增加……"></textarea>
+        </div>
+        <div class="field">
+          <div class="field-title">应对变化和挑战的事例</div>
+          <textarea data-field="i_change" placeholder="如：当……发生变化时，我做了……"></textarea>
+        </div>
+      </div>
+
+      <div class="save-status" id="save-status"></div>
+    </section>
+
+    <section class="page" id="page-report">
+      <h2>生成报告</h2>
+      <p class="lead">这一步只搭好页面，AI 自动生成报告初稿在后续步骤接入。</p>
+      <div class="placeholder">【待填写：AI 生成生涯发展报告初稿（≤2000 字，含字数与图表计数）将在后续步骤接入】</div>
+    </section>
+    <section class="page" id="page-ppt">
+      <h2>生成 PPT</h2>
+      <p class="lead">这一步只搭好页面，AI 生成 PPT 页纲在后续步骤接入。</p>
+      <div class="placeholder">【待填写：AI 生成 PPT 页纲（封面 / 职业目标 / 行动成效 / 优化改进 / 结尾）将在后续步骤接入】</div>
+    </section>
+  </main>
+  <footer>第 2 步 · 填写信息页（三块表单 / 点选为主 / 进度提示 / 自动保存）</footer>
+</div>
+
+<script>
+  (function () {
+    var STORE_KEY = 'career_assistant_form_v1';
+    var state = {};
+    try { state = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch (e) { state = {}; }
+
+    var status = document.getElementById('save-status');
+    function save() {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      status.textContent = '已自动保存';
+    }
+
+    // 导航切换
+    var buttons = document.querySelectorAll('nav button');
+    var pages = document.querySelectorAll('.page');
+    buttons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        buttons.forEach(function (b) { b.classList.remove('active'); });
+        pages.forEach(function (p) { p.classList.remove('active'); });
+        btn.classList.add('active');
+        document.getElementById('page-' + btn.getAttribute('data-page')).classList.add('active');
+      });
+    });
+
+    // 点选按钮：单选组（专业/目标职业/目标行业）互斥，其余可多选
+    var singleGroups = ['f_major', 'f_job', 'f_industry'];
+    document.querySelectorAll('.chips').forEach(function (group) {
+      var name = group.getAttribute('data-group');
+      group.querySelectorAll('.chip').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var val = chip.getAttribute('data-value');
+          var arr = state[name] || [];
+          if (singleGroups.indexOf(name) >= 0) {
+            arr = chip.classList.contains('selected') ? [] : [val];
+          } else {
+            var i = arr.indexOf(val);
+            if (i >= 0) arr.splice(i, 1); else arr.push(val);
+          }
+          state[name] = arr;
+          group.querySelectorAll('.chip').forEach(function (c) {
+            c.classList.toggle('selected', arr.indexOf(c.getAttribute('data-value')) >= 0);
+          });
+          save();
+          updateProgress();
+        });
+      });
+    });
+
+    // 文本框与其他项
+    document.querySelectorAll('[data-field]').forEach(function (el) {
+      var name = el.getAttribute('data-field');
+      if (state[name] !== undefined) el.value = state[name];
+      el.addEventListener('input', function () {
+        state[name] = el.value;
+        save();
+        updateProgress();
+      });
+    });
+
+    // 恢复点选状态
+    document.querySelectorAll('.chips').forEach(function (group) {
+      var name = group.getAttribute('data-group');
+      var arr = state[name] || [];
+      group.querySelectorAll('.chip').forEach(function (c) {
+        c.classList.toggle('selected', arr.indexOf(c.getAttribute('data-value')) >= 0);
+      });
+    });
+
+    // 进度提示：某块有任何内容即算"已填写"
+    var blockFields = {
+      goal: ['f_major','f_major_other','f_interest','f_interest_other','f_strength','f_strength_other','f_job','f_job_other','f_industry','f_industry_other','f_research','f_ideal'],
+      action: ['a_skill','a_gap','a_plan','a_exp','a_resource','a_difficulty'],
+      improve: ['i_reflect','i_adjust','i_change']
+    };
+    function isFilled(name) {
+      var v = state[name];
+      if (Array.isArray(v)) return v.length > 0;
+      return typeof v === 'string' && v.trim().length > 0;
+    }
+    function updateProgress() {
+      var count = 0;
+      Object.keys(blockFields).forEach(function (block) {
+        var filled = blockFields[block].some(isFilled);
+        var badge = document.querySelector('[data-badge="' + block + '"]');
+        if (badge) badge.classList.toggle('filled', filled);
+        if (filled) count++;
+      });
+      document.getElementById('progress-count').textContent = '已填写 ' + count + ' / 3 块';
+    }
+    updateProgress();
+    if (Object.keys(state).length > 0) status.textContent = '已恢复上次填写的内容';
+  })();
+</script>
+</body>
+</html>
