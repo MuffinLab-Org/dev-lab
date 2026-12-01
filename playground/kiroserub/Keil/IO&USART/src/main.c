@@ -2,13 +2,13 @@
 #include <stdio.h>
 
 void My_USART_SendBytes(USART_TypeDef *USARTx, uint8_t *pData , uint16_t Size);
-void My_USART_Iint(void);
+void My_USART_Init(void);
 
 
 
 int main(void)
 	{
-	My_USART_Iint();
+	My_USART_Init();
 		
 		
 	}

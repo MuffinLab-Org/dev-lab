@@ -1,6 +1,8 @@
 #include "stm32f10x.h"
 
 void My_I2C_Init(void);
+int My_I2C_SendBytes(I2C_TypeDef*I2Cx,uint8_t Addr,uint8_t *pData,uint16_t Size);
+
 
 int main(void)
 {
@@ -45,7 +47,21 @@ void My_I2C_Init(void)
 	I2C_Init(I2C1,&I2C_InitStrcut);
 	I2C_Cmd(I2C1,ENABLE);//闭合I2C1的总开关
 	
-	
-	
-	
+
+		
+}
+
+int My_I2C_SendBytes(I2C_TypeDef*I2Cx,uint8_t Addr,uint8_t *pData,uint16_t Size)
+{
+//1.等待总线空闲
+	while(I2C_GetFlagStatus(I2Cx,I2C_FLAG_BUSY) == SET)//BUSY标志位：总线忙标志位0空闲
+//2.发送起始位
+	I2C_GenerateSTART(I2Cx,ENABLE);
+	while(I2C_GetFlagStatus(I2Cx,I2C_FLAG_SB) == RESET);//SB标志位：检测起始位发送完成0未发送1发送完成
+//3.发送地址
+	I2C_ClearFlag(I2Cx,I2C_FLAG_AF);//清除AF
+	I2C_SendData(I2Cx, Addr & 0xfe);//发送地址+RW#
+		
+
+
 }

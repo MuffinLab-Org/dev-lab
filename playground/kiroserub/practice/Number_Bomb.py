@@ -12,14 +12,12 @@ while True:
     num2 = int (num2)
 
     if num2 - num1  <=3:
-        print("差值必须大于3")
-    else:
         print("请输入合理数值")
         break
       
 
-num3 = num1 - 1
-num4 = num2 + 1
+num3 = num1 
+num4 = num2 
 bomb_number = random.randint(num3,num4)
 print(f"炸弹的范围是{num3},到{num4}")
 
@@ -47,17 +45,5 @@ while True:
             print(f"现在的范围是{num3},{guess_number}")
             num4 = guess_number 
 
-    
 
-        
-
-        
-
-
-            
-
-
-        
-
-    
 
