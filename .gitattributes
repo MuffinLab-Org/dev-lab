@@ -1,1 +1,2 @@
-playground/kiroserub/core/** linguist-vendored
+playground/kiroserub/Keil/I2C/core/** linguist-vendored
+playground/kiroserub/Keil/IO&USART/core/** linguist-vendored
