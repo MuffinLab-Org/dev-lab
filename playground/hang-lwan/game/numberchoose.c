@@ -9,15 +9,13 @@ while(1)
 {
 	srand((unsigned)time(NULL));
     a = rand() % 100 + 1;
-	srand((unsigned)time(NULL));
-    b = rand() % 10000 + 1;
-	b=b/100;
+    b = rand() % 100 + 1;
 	//printf("%d\n",a+b);
 	printf("%d+%d=",a,b);
 	scanf("%d",&c);
 	if(c!=a+b)
 	{
-	printf("ÄãÒ»¹²´ğ¶ÔÁË%d",d);
+	printf("Ã„Ã£Ã’Â»Â¹Â²Â´Ã°Â¶Ã”ÃÃ‹%d",d);
 	return 0;
 	}
 	else
