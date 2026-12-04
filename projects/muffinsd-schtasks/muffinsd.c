@@ -18,10 +18,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 #include <time.h>
 #include <ctype.h>
 
 #define MAX_MINUTES 1440
+#define APP_VERSION "0.2.0"
 
 /* status codes */
 #define ST_OK        0
@@ -33,11 +35,9 @@
 #ifdef SELFTEST
 #define TASK_NAME_W  L"muffinsd_selftest_task"
 #define ACTION_EXE   "cmd"
-#define ACTION_ARGS  "/c exit"
 #else
 #define TASK_NAME_W  L"muffinsd_shutdown"
 #define ACTION_EXE   "shutdown"
-#define ACTION_ARGS  "/s /f /t 0"
 #endif
 
 /* XML is written as UTF-16LE; the template is pure ASCII on purpose. */
@@ -84,23 +84,79 @@ static const char *TASK_XML =
 
 static const char *HELP_ZH =
     "用法:\n"
-    "  muffinsd 30        30 分钟后关机\n"
-    "  muffinsd 30s       30 秒后关机\n"
-    "  muffinsd 1h30m     1 小时 30 分钟后关机\n"
-    "  muffinsd 23:00     今天 23:00 关机（已过则明天）\n"
-    "  muffinsd cancel    取消已计划的关机\n"
-    "  muffinsd           查看当前状态\n"
-    "  muffinsd -h        显示本帮助\n";
+    "\n"
+    "  muffinsd <时间> [选项]\n"
+    "  muffinsd status | --status | -s\n"
+    "  muffinsd cancel | --cancel | -c\n"
+    "  muffinsd --help\n"
+    "  muffinsd --version\n"
+    "\n"
+    "时间格式:\n"
+    "\n"
+    "  30          30 分钟后\n"
+    "  30m         30 分钟后\n"
+    "  30s         30 秒后\n"
+    "  1h30m       1 小时 30 分钟后\n"
+    "  23:00       指定 23:00 关机\n"
+    "\n"
+    "选项:\n"
+    "\n"
+    "  -f, --force       强制关闭正在运行的程序\n"
+    "  -s, --status      查看计划关机状态\n"
+    "  -c, --cancel      取消已计划的关机\n"
+    "  -h, --help        显示本帮助\n"
+    "  -v, --version     显示版本号\n"
+    "\n"
+    "示例:\n"
+    "\n"
+    "  muffinsd 30\n"
+    "  muffinsd 30 --force\n"
+    "  muffinsd 1h30m\n"
+    "  muffinsd 23:00 -f\n"
+    "  muffinsd status\n"
+    "  muffinsd -s\n"
+    "  muffinsd cancel\n"
+    "  muffinsd -c\n"
+    "\n"
+    "注意: --force 会强制关闭程序，未保存的数据可能丢失。\n";
 
 static const char *HELP_EN =
     "Usage:\n"
-    "  muffinsd 30        shut down after 30 minutes\n"
-    "  muffinsd 30s       shut down after 30 seconds\n"
-    "  muffinsd 1h30m     shut down after 1 hour 30 minutes\n"
-    "  muffinsd 23:00     shut down at 23:00 (tomorrow if already passed)\n"
-    "  muffinsd cancel    cancel the scheduled shutdown\n"
-    "  muffinsd           show current status\n"
-    "  muffinsd -h        show this help\n";
+    "\n"
+    "  muffinsd <time> [options]\n"
+    "  muffinsd status | --status | -s\n"
+    "  muffinsd cancel | --cancel | -c\n"
+    "  muffinsd --help\n"
+    "  muffinsd --version\n"
+    "\n"
+    "Time formats:\n"
+    "\n"
+    "  30          30 minutes\n"
+    "  30m         30 minutes\n"
+    "  30s         30 seconds\n"
+    "  1h30m       1 hour 30 minutes\n"
+    "  23:00       Schedule at 23:00\n"
+    "\n"
+    "Options:\n"
+    "\n"
+    "  -f, --force       Force close running applications\n"
+    "  -s, --status      Show shutdown status\n"
+    "  -c, --cancel      Cancel the scheduled shutdown\n"
+    "  -h, --help        Show this help\n"
+    "  -v, --version     Show program version\n"
+    "\n"
+    "Examples:\n"
+    "\n"
+    "  muffinsd 30\n"
+    "  muffinsd 30 --force\n"
+    "  muffinsd 1h30m\n"
+    "  muffinsd 23:00 -f\n"
+    "  muffinsd status\n"
+    "  muffinsd -s\n"
+    "  muffinsd cancel\n"
+    "  muffinsd -c\n"
+    "\n"
+    "Note: --force closes programs without saving; unsaved data may be lost.\n";
 
 /* ===== language layer ===== */
 
@@ -119,6 +175,118 @@ static int detect_chinese(void)
 static const char *tr(const char *zh, const char *en)
 {
     return g_chinese ? zh : en;
+}
+
+/* ===== small helpers ===== */
+
+static void copy_lower(char *dst, size_t size, const char *src)
+{
+    size_t i;
+
+    for (i = 0; src[i] != 0 && i < size - 1; i++) {
+        dst[i] = (char)tolower((unsigned char)src[i]);
+    }
+    dst[i] = 0;
+}
+
+static void wide_to_utf8(const wchar_t *src, char *dst, size_t size)
+{
+    int n;
+
+    n = WideCharToMultiByte(CP_UTF8, 0, src, -1, dst, (int)size, NULL, NULL);
+    if (n <= 0 && size > 0) {
+        dst[0] = 0;
+    }
+}
+
+/* Copy the text between <tag> and </tag>; returns 1 when found. */
+static int copy_element(const char *xml, const char *tag, char *out, size_t size)
+{
+    char open[64];
+    char close[64];
+    const char *start;
+    const char *end;
+    size_t len;
+
+    _snprintf(open, sizeof(open), "<%s>", tag);
+    _snprintf(close, sizeof(close), "</%s>", tag);
+
+    start = strstr(xml, open);
+    if (start == NULL) {
+        return 0;
+    }
+    start += strlen(open);
+    end = strstr(start, close);
+    if (end == NULL) {
+        return 0;
+    }
+
+    len = (size_t)(end - start);
+    if (len >= size) {
+        len = size - 1;
+    }
+    memcpy(out, start, len);
+    out[len] = 0;
+    return 1;
+}
+
+/* True when the task arguments contain an exact "/f" or "-f" token. */
+static int args_have_force(const char *args)
+{
+    const char *p;
+
+    p = args;
+    while (*p != 0) {
+        const char *start;
+        size_t len;
+
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+            p++;
+        }
+        if (*p == 0) {
+            break;
+        }
+
+        start = p;
+        while (*p != 0 && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
+            p++;
+        }
+        len = (size_t)(p - start);
+
+        if (len == 2 && (start[0] == '/' || start[0] == '-') &&
+            (start[1] == 'f' || start[1] == 'F')) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static const char *shutdown_arguments(int force)
+{
+#ifdef SELFTEST
+    /* keep "/f" in the arguments so status can still detect Force mode,
+     * but the command is harmless "cmd /c exit" */
+    return force ? "/c exit /f" : "/c exit";
+#else
+    return force ? "/s /f /t 0" : "/s /t 0";
+#endif
+}
+
+static void append(char *buf, size_t size, const char *fmt, ...)
+{
+    size_t used;
+    va_list ap;
+
+    used = strlen(buf);
+    if (used >= size - 1) {
+        return;
+    }
+
+    va_start(ap, fmt);
+    _vsnprintf(buf + used, size - used, fmt, ap);
+    va_end(ap);
+
+    buf[size - 1] = 0;
 }
 
 /* ===== system call layer ===== */
@@ -240,7 +408,7 @@ static int write_utf16le(const wchar_t *path, const char *text)
     return 1;
 }
 
-static int create_task(time_t target, char *output, DWORD out_size)
+static int create_task(time_t target, int force, char *output, DWORD out_size)
 {
     char xml[4096];
     wchar_t xml_path[MAX_PATH];
@@ -257,7 +425,7 @@ static int create_task(time_t target, char *output, DWORD out_size)
     written = _snprintf(xml, sizeof(xml), TASK_XML,
                         lt->tm_year + 1900, lt->tm_mon + 1, lt->tm_mday,
                         lt->tm_hour, lt->tm_min, lt->tm_sec,
-                        ACTION_EXE, ACTION_ARGS);
+                        ACTION_EXE, shutdown_arguments(force));
     if (written < 0 || (size_t)written >= sizeof(xml)) {
         return 0;
     }
@@ -279,22 +447,35 @@ static int create_task(time_t target, char *output, DWORD out_size)
     return code == 0;
 }
 
-/* Returns 1 when a task was found, 0 when there is none, -1 on error. */
-static int query_task(time_t *target)
+/* Returns 1 when a task was found, 0 when there is none, -1 on error.
+ * On success, *force tells whether the task runs shutdown with /f. */
+static int query_task(time_t *target, int *force)
 {
     char out[8192];
+    char args[512];
     char *start;
     char *end;
     DWORD code;
     int y, mo, d, h, mi, s;
     struct tm tm_value;
 
+    *force = 0;
+
     if (!run_schtasks(L"/query /tn " TASK_NAME_W L" /xml", out, sizeof(out),
                       &code)) {
         return -1;
     }
     if (code != 0) {
+        /* "cannot find" means no task; "denied" is a real query failure */
+        if (strstr(out, "denied") != NULL || strstr(out, "拒绝访问") != NULL) {
+            return -1;
+        }
         return 0;
+    }
+
+    /* read arguments before truncating the buffer at StartBoundary */
+    if (copy_element(out, "Arguments", args, sizeof(args))) {
+        *force = args_have_force(args);
     }
 
     start = strstr(out, "<StartBoundary>");
@@ -539,33 +720,81 @@ static void format_time(time_t value, char *buf, size_t size)
     strftime(buf, size, "%Y-%m-%d %H:%M", lt);
 }
 
-static int schedule(time_t target, char *msg, size_t size)
+/* Format a remaining time given in minutes, e.g. "59 分钟" / "59m". */
+static void format_left(long minutes, char *buf, size_t size)
+{
+    long hours;
+    long mins;
+
+    if (minutes < 1) {
+        _snprintf(buf, size, "%s", tr("不到 1 分钟", "less than a minute"));
+    } else if (minutes >= 60) {
+        hours = minutes / 60;
+        mins = minutes % 60;
+        if (mins == 0) {
+            _snprintf(buf, size, tr("%ld 小时", "%ldh"), hours);
+        } else {
+            _snprintf(buf, size, tr("%ld 小时 %ld 分钟", "%ldh %ldm"),
+                      hours, mins);
+        }
+    } else {
+        _snprintf(buf, size, tr("%ld 分钟", "%ldm"), minutes);
+    }
+}
+
+static int schedule(time_t target, int force, char *msg, size_t size)
 {
     char output[2048];
     char when[32];
     char old_text[32];
+    char left[64];
     time_t previous;
+    long remaining;
+    long minutes;
+    int previous_force;
     int found;
 
-    found = query_task(&previous);
-    if (!create_task(target, output, sizeof(output))) {
+    found = query_task(&previous, &previous_force);
+    if (!create_task(target, force, output, sizeof(output))) {
         _snprintf(msg, size,
                   tr("创建任务失败：%s", "Failed to create the task: %s"),
                   output);
         return ST_ERROR;
     }
 
+    remaining = (long)difftime(target, time(NULL));
+    if (remaining < 0) {
+        remaining = 0;
+    }
+    minutes = (remaining + 30) / 60;
+    format_left(minutes, left, sizeof(left));
+
     format_time(target, when, sizeof(when));
     if (found == 1) {
         format_time(previous, old_text, sizeof(old_text));
-        _snprintf(msg, size,
-                  tr("已安排在 %s 关机（替换了原计划 %s）。",
-                     "Shutdown scheduled at %s (replaced the plan for %s)."),
-                  when, old_text);
+        if (force) {
+            _snprintf(msg, size,
+                      tr("已安排在 %s 强制关机（%s后，替换了原计划 %s）。",
+                         "Shutdown scheduled at %s (force, in %s, replaced the plan for %s)."),
+                      when, left, old_text);
+        } else {
+            _snprintf(msg, size,
+                      tr("已安排在 %s 关机（%s后，替换了原计划 %s）。",
+                         "Shutdown scheduled at %s (in %s, replaced the plan for %s)."),
+                      when, left, old_text);
+        }
     } else {
-        _snprintf(msg, size,
-                  tr("已安排在 %s 关机。", "Shutdown scheduled at %s."),
-                  when);
+        if (force) {
+            _snprintf(msg, size,
+                      tr("已安排在 %s 强制关机（%s后）。",
+                         "Shutdown scheduled at %s (force, in %s)."),
+                      when, left);
+        } else {
+            _snprintf(msg, size,
+                      tr("已安排在 %s 关机（%s后）。",
+                         "Shutdown scheduled at %s (in %s)."),
+                      when, left);
+        }
     }
     return ST_OK;
 }
@@ -574,12 +803,13 @@ static int cancel(char *msg, size_t size)
 {
     char output[2048];
     time_t target;
+    int force;
     int found;
 
-    found = query_task(&target);
+    found = query_task(&target, &force);
     if (found < 0) {
-        _snprintf(msg, size,
-                  tr("无法查询任务：%s", "Cannot query the task: %s"), "");
+        _snprintf(msg, size, "%s",
+                  tr("无法查询任务。", "Cannot query the task."));
         return ST_ERROR;
     }
     if (found == 0) {
@@ -595,7 +825,7 @@ static int cancel(char *msg, size_t size)
     }
 
     /* the task may have been removed by hand between the query and the delete */
-    found = query_task(&target);
+    found = query_task(&target, &force);
     if (found == 0) {
         _snprintf(msg, size, "%s",
                   tr("当前没有计划关机。", "No shutdown is scheduled."));
@@ -608,24 +838,30 @@ static int cancel(char *msg, size_t size)
     return ST_ERROR;
 }
 
+/* Builds the whole multi-line status block (labels included). */
 static int get_status(char *msg, size_t size)
 {
     char when[32];
+    char left[64];
+    char task_name[128];
     time_t target;
+    int force;
     int found;
     long remaining;
     long minutes;
-    long hours;
 
-    found = query_task(&target);
+    msg[0] = 0;
+
+    found = query_task(&target, &force);
     if (found < 0) {
-        _snprintf(msg, size,
-                  tr("无法查询任务：%s", "Cannot query the task: %s"), "");
+        append(msg, size, "%s\n",
+               tr("[ERROR] 无法查询任务。", "[ERROR] Cannot query the task."));
         return ST_ERROR;
     }
     if (found == 0) {
-        _snprintf(msg, size, "%s",
-                  tr("当前没有计划关机。", "No shutdown is scheduled."));
+        append(msg, size, "%s\n",
+               tr("[INFO] 当前没有计划关机。",
+                  "[INFO] No shutdown is currently scheduled."));
         return ST_INACTIVE;
     }
 
@@ -633,27 +869,38 @@ static int get_status(char *msg, size_t size)
     format_time(target, when, sizeof(when));
 
     if (remaining <= 0) {
-        _snprintf(msg, size,
-                  tr("%s 的计划已经过期。",
-                     "The plan for %s has already passed."),
-                  when);
+        append(msg, size,
+               tr("[INFO] %s 的计划已经过期。\n",
+                  "[INFO] The plan for %s has already passed.\n"),
+               when);
         return ST_INACTIVE;
     }
 
-    minutes = remaining / 60;
-    if (minutes >= 60) {
-        hours = minutes / 60;
-        minutes = minutes % 60;
-        _snprintf(msg, size,
-                  tr("已安排在 %s 关机（还有 %ld 小时 %ld 分钟）。",
-                     "Shutdown scheduled at %s (in %ldh %ldm)."),
-                  when, hours, minutes);
+    minutes = (remaining + 30) / 60;
+    format_left(minutes, left, sizeof(left));
+
+    append(msg, size,
+           tr("[INFO] 计划关机时间：%s\n", "[INFO] Shutdown scheduled at %s.\n"),
+           when);
+    append(msg, size,
+           tr("[INFO] 剩余时间：%s\n", "[INFO] Remaining time: %s\n"), left);
+
+    if (force) {
+        append(msg, size, "%s\n",
+               tr("[WARN] 模式：强制（会关闭正在运行的程序）",
+                  "[WARN] Mode: Force"));
+        append(msg, size, "%s\n",
+               tr("[WARN] 未保存的数据可能丢失。",
+                  "[WARN] Unsaved data may be lost."));
     } else {
-        _snprintf(msg, size,
-                  tr("已安排在 %s 关机（还有 %ld 分钟）。",
-                     "Shutdown scheduled at %s (in %ldm)."),
-                  when, minutes);
+        append(msg, size, "%s\n",
+               tr("[INFO] 模式：普通", "[INFO] Mode: Normal"));
     }
+
+    wide_to_utf8(TASK_NAME_W, task_name, sizeof(task_name));
+    append(msg, size,
+           tr("[INFO] 任务：%s\n", "[INFO] Task: %s\n"), task_name);
+
     return ST_ACTIVE;
 }
 
@@ -675,9 +922,10 @@ static void print_status(int status, const char *msg)
 
 static void show_status_and_help(void)
 {
-    char msg[512];
+    char msg[1024];
 
-    print_status(get_status(msg, sizeof(msg)), msg);
+    get_status(msg, sizeof(msg));
+    fputs(msg, stdout);
     printf("\n%s\n", tr(HELP_ZH, HELP_EN));
     fputs(tr("按回车键退出...", "Press Enter to exit..."), stdout);
     fflush(stdout);
@@ -686,10 +934,24 @@ static void show_status_and_help(void)
     }
 }
 
+static int usage_error(const char *detail)
+{
+    printf("[ERROR] %s\n", detail);
+    puts(tr("运行 muffinsd --help 查看用法。",
+            "Run 'muffinsd --help' for usage."));
+    return 1;
+}
+
 static int run_cli(int argc, char **argv)
 {
-    char msg[512];
+    char msg[1024];
     char text[64];
+    char time_text[64];
+    char detail[256];
+    char time_set;
+    char force;
+    char want_status;
+    char want_cancel;
     time_t target;
     int i;
 
@@ -698,26 +960,90 @@ static int run_cli(int argc, char **argv)
         return 0;
     }
 
-    for (i = 0; argv[1][i] != 0 && i < (int)sizeof(text) - 1; i++) {
-        text[i] = (char)tolower((unsigned char)argv[1][i]);
+    /* help / version must be used alone */
+    for (i = 1; i < argc; i++) {
+        copy_lower(text, sizeof(text), argv[i]);
+        if (strcmp(text, "-h") == 0 || strcmp(text, "--help") == 0) {
+            if (argc > 2) {
+                return usage_error(tr("--help 不能与其他参数一起使用。",
+                                      "--help cannot be combined with other arguments."));
+            }
+            fputs(tr(HELP_ZH, HELP_EN), stdout);
+            return 0;
+        }
+        if (strcmp(text, "-v") == 0 || strcmp(text, "--version") == 0) {
+            if (argc > 2) {
+                return usage_error(tr("--version 不能与其他参数一起使用。",
+                                      "--version cannot be combined with other arguments."));
+            }
+            printf("muffinsd %s\n", APP_VERSION);
+            return 0;
+        }
     }
-    text[i] = 0;
 
-    if (strcmp(text, "-h") == 0 || strcmp(text, "--help") == 0) {
-        fputs(tr(HELP_ZH, HELP_EN), stdout);
-        return 0;
+    time_set = 0;
+    force = 0;
+    want_status = 0;
+    want_cancel = 0;
+
+    for (i = 1; i < argc; i++) {
+        copy_lower(text, sizeof(text), argv[i]);
+
+        if (strcmp(text, "-f") == 0 || strcmp(text, "--force") == 0) {
+            force = 1;
+        } else if (strcmp(text, "-s") == 0 || strcmp(text, "--status") == 0) {
+            want_status = 1;
+        } else if (strcmp(text, "cancel") == 0 ||
+                   strcmp(text, "-c") == 0 ||
+                   strcmp(text, "--cancel") == 0) {
+            want_cancel = 1;
+        } else if (strcmp(text, "status") == 0) {
+            want_status = 1;
+        } else if (text[0] == '-' && text[1] != 0) {
+            _snprintf(detail, sizeof(detail),
+                      tr("未知参数：%s", "Unknown argument: %s"), argv[i]);
+            return usage_error(detail);
+        } else {
+            if (time_set) {
+                return usage_error(tr("只能指定一个时间参数。",
+                                      "Only one time value is allowed."));
+            }
+            time_set = 1;
+            strncpy(time_text, text, sizeof(time_text) - 1);
+            time_text[sizeof(time_text) - 1] = 0;
+        }
     }
 
-    if (strcmp(text, "cancel") == 0) {
+    if (want_cancel && (time_set || want_status || force)) {
+        return usage_error(tr("cancel 不能与其他参数一起使用。",
+                              "cancel cannot be combined with other arguments."));
+    }
+    if (want_status && (time_set || force)) {
+        return usage_error(tr("status 不能与时间或 --force 一起使用。",
+                              "status cannot be combined with a time value or --force."));
+    }
+
+    if (want_cancel) {
         print_status(cancel(msg, sizeof(msg)), msg);
         return 0;
     }
 
-    if (!parse_time_input(text, &target)) {
+    if (want_status) {
+        int status = get_status(msg, sizeof(msg));
+        fputs(msg, stdout);
+        return status == ST_ERROR ? 1 : 0;
+    }
+
+    if (!time_set) {
+        return usage_error(tr("缺少时间参数，例如：muffinsd 30",
+                              "Missing time value, e.g. muffinsd 30"));
+    }
+
+    if (!parse_time_input(time_text, &target)) {
         return 1;
     }
 
-    print_status(schedule(target, msg, sizeof(msg)), msg);
+    print_status(schedule(target, (int)force, msg, sizeof(msg)), msg);
     return 0;
 }
 
