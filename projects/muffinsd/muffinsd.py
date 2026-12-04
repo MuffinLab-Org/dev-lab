@@ -71,13 +71,71 @@ def parse_time_input(text):
     return None
 
 # ===== 系统调用层 =====
-def run_shutdown(args):
-    """跑 shutdown 命令，返回 (returncode, output)。"""
-    pass
-
 def query_shutdown_time():
     """查询计划关机时间，返回 (datetime | None, output)。"""
-    pass
+    value = ""
+    source = ""
+
+    # 先试 wmic
+    try:
+        result = subprocess.run(
+            ["wmic", "os", "get", "shutdowntime", "/value"],
+            capture_output=True, text=True, errors="replace",
+        )
+        if result.returncode == 0:
+            raw = (result.stdout + result.stderr).strip()
+            for line in raw.splitlines():
+                line = line.strip()
+                if line.lower().startswith("shutdowntime="):
+                    value = line.split("=", 1)[1].strip()
+                    source = "wmic"
+                    break
+    except FileNotFoundError:
+        pass
+
+    # wmic 没拿到值，回退 powershell
+    if source != "wmic":
+        try:
+            result = subprocess.run(
+                ["powershell", "-Command",
+                 "(Get-CimInstance Win32_OperatingSystem).ShutDownTime"],
+                capture_output=True, text=True, errors="replace",
+            )
+            raw = (result.stdout + result.stderr).strip()
+            if raw:
+                value = raw.splitlines()[0].strip()
+                source = "powershell"
+        except FileNotFoundError:
+            return None, "neither wmic nor powershell is available"
+
+    # 两种来源都没值 → 无计划
+    if not value:
+        return None, ""
+
+    # 解析 wmic 格式：20240520153000.000000+480
+    if source == "wmic":
+        m = re.fullmatch(
+            r"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\.\d+([+-]\d+)?",
+            value,
+        )
+        if not m:
+            return None, f"unexpected wmic format: {value}"
+        return datetime(
+            int(m.group(1)), int(m.group(2)), int(m.group(3)),
+            int(m.group(4)), int(m.group(5)), int(m.group(6)),
+        ), ""
+
+    # 解析 powershell 格式：2024/5/20 15:30:00（月份可能不补零）
+    m = re.fullmatch(
+        r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})\s+(\d{1,2}):(\d{2}):(\d{2})",
+        value,
+    )
+    if not m:
+        return None, f"unexpected powershell format: {value}"
+    return datetime(
+        int(m.group(1)), int(m.group(2)), int(m.group(3)),
+        int(m.group(4)), int(m.group(5)), int(m.group(6)),
+    ), ""
 
 # ===== 核心层 =====
 def schedule(target):
